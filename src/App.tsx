@@ -7,30 +7,48 @@ import Dashboard from './components/Dashboard';
 import { LogOut } from 'lucide-react';
 
 function App() {
-  const { user, session, initialized, setUser, setSession, setInitialized } = useAuthStore();
+  const { user, initialized } = useAuthStore();
   const navigate = useNavigate();
 
   useEffect(() => {
-    // Initial session check
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      setInitialized(true);
-    });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      // Only update state when something meaningful changes
+      const currentState = useAuthStore.getState();
+      const incomingUserId = session?.user?.id ?? null;
+      const currentUserId = currentState.user?.id ?? null;
 
-    // Listen for auth changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        navigate('/dashboard');
-      } else {
+      if (event === 'SIGNED_OUT' || event === 'USER_DELETED') {
+        // Explicit sign-out: clear user and navigate
+        useAuthStore.setState({ user: null, session: null, initialized: true });
         navigate('/');
+        return;
+      }
+
+      if (event === 'TOKEN_REFRESHED') {
+        // Only update session token, do NOT change user or trigger navigation
+        useAuthStore.setState({ session, initialized: true });
+        return;
+      }
+
+      // INITIAL_SESSION, SIGNED_IN, PASSWORD_RECOVERY, etc.
+      if (incomingUserId !== currentUserId || !currentState.initialized) {
+        useAuthStore.setState({
+          user: session?.user ?? null,
+          session,
+          initialized: true,
+        });
+      } else if (!currentState.initialized) {
+        useAuthStore.setState({ initialized: true });
+      }
+
+      // Navigate only on actual sign-in, not on token refreshes
+      if (session?.user && window.location.pathname === '/') {
+        navigate('/dashboard');
       }
     });
 
     return () => subscription.unsubscribe();
-  }, [setSession, setUser, setInitialized, navigate]);
+  }, [navigate]);
 
   if (!initialized) {
     return (

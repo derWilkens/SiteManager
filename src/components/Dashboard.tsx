@@ -11,13 +11,23 @@ export default function Dashboard() {
   const { currentProject, projects, loading, setCurrentProject, setProjects, setLoading } = useProjectStore();
   const [isCreatingProject, setIsCreatingProject] = useState(false);
 
+  // Guard: prevent concurrent or duplicate loadData calls
+  const loadingRef = React.useRef(false);
+  const loadedForUserRef = React.useRef<string | null>(null);
+
   useEffect(() => {
     if (!user) return;
+    // Skip if already loaded for this user
+    if (loadedForUserRef.current === user.id) return;
+    // Skip if already in progress
+    if (loadingRef.current) return;
+
+    loadingRef.current = true;
+    loadedForUserRef.current = user.id;
 
     const loadData = async () => {
       setLoading(true);
       try {
-        // 1. Fetch all projects for the user
         const { data: projectsData, error: projectsError } = await supabase
           .from('projects')
           .select('*')
@@ -26,7 +36,6 @@ export default function Dashboard() {
         if (projectsError) throw projectsError;
         setProjects(projectsData || []);
 
-        // 2. Fetch last used project from user_settings
         const { data: settingsData, error: settingsError } = await supabase
           .from('user_settings')
           .select('last_project_id')
@@ -52,13 +61,15 @@ export default function Dashboard() {
 
       } catch (error) {
         console.error('Failed to load dashboard data:', error);
+        loadedForUserRef.current = null; // allow retry on error
       } finally {
         setLoading(false);
+        loadingRef.current = false;
       }
     };
 
     loadData();
-  }, [user, setProjects, setCurrentProject, setLoading]);
+  }, [user?.id]); // Only re-run if the actual user changes
 
   const handleProjectSelect = async (project: Project) => {
     setCurrentProject(project);

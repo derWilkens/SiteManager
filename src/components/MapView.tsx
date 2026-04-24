@@ -8,9 +8,20 @@ import '@geoman-io/leaflet-geoman-free';
 import '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css';
 import AssignmentForm from './AssignmentForm';
 import { supabase } from '../lib/supabase';
+import Timeline from './Timeline';
+import { useTimelineStore } from '../store/useTimelineStore';
+import toast, { Toaster } from 'react-hot-toast';
 
 interface Props {
   project: Project;
+}
+
+function debounce(fn: Function, ms: number) {
+  let timeoutId: ReturnType<typeof setTimeout>;
+  return function (this: any, ...args: any[]) {
+    clearTimeout(timeoutId);
+    timeoutId = setTimeout(() => fn.apply(this, args), ms);
+  };
 }
 
 const MapUpdater = ({ center, zoom }: { center: [number, number], zoom: number }) => {
@@ -21,7 +32,7 @@ const MapUpdater = ({ center, zoom }: { center: [number, number], zoom: number }
   return null;
 };
 
-const GeomanControls = ({ onCreate }: { onCreate: (e: any) => void }) => {
+const GeomanControls = ({ onCreate, project, currentDate }: { onCreate: (e: any) => void, project: Project, currentDate: Date }) => {
   const map = useMap();
 
   useEffect(() => {
@@ -40,27 +51,91 @@ const GeomanControls = ({ onCreate }: { onCreate: (e: any) => void }) => {
     });
 
     map.pm.setGlobalOptions({ 
-      pathOptions: { color: 'var(--color-primary)', fillColor: 'var(--color-primary)', fillOpacity: 0.2 }
+      pathOptions: { color: '#3b82f6', fillColor: '#3b82f6', fillOpacity: 0.2 }
+    });
+
+    const checkCollision = async (layer: any) => {
+      try {
+        const geometry = layer.toGeoJSON().geometry;
+        const { data: collisions } = await supabase.rpc('check_collision', {
+          p_project_id: project.id,
+          p_geom: geometry,
+          p_start: currentDate.toISOString(),
+          p_end: new Date(currentDate.getTime() + 1000 * 60 * 60 * 24).toISOString()
+        });
+
+        if (collisions && collisions.length > 0) {
+          layer.setStyle({ color: '#ef4444', fillColor: '#ef4444' });
+        } else {
+          layer.setStyle({ color: '#3b82f6', fillColor: '#3b82f6' });
+        }
+      } catch (err) {
+        console.error('Collision check error:', err);
+      }
+    };
+
+    const debouncedCheck = debounce(checkCollision, 300);
+
+    map.on('pm:drawstart', (e: any) => {
+      const { workingLayer } = e;
+      workingLayer.on('pm:vertexadded pm:vertexremoved pm:markerdrag', () => {
+        debouncedCheck(workingLayer);
+      });
     });
 
     map.on('pm:create', onCreate);
     return () => {
       map.pm.removeControls();
+      map.off('pm:drawstart');
       map.off('pm:create', onCreate);
     };
-  }, [map, onCreate]);
+  }, [map, onCreate, project, currentDate]);
 
   return null;
 };
 
 export default function MapView({ project }: Props) {
   const { assignments, fetchAssignments, addAssignment } = useAssignmentStore();
+  const { currentDate } = useTimelineStore();
   const [pendingLayer, setPendingLayer] = useState<any>(null);
   const [showForm, setShowForm] = useState(false);
 
+  // Stable reference to fetchAssignments - avoids re-render loop
+  const fetchAssignmentsRef = React.useRef(fetchAssignments);
+  fetchAssignmentsRef.current = fetchAssignments;
+
   useEffect(() => {
-    fetchAssignments(project.id);
-  }, [project.id, fetchAssignments]);
+    const projectId = project.id;
+    fetchAssignmentsRef.current(projectId);
+
+    // Setup Realtime subscription - only depends on project.id
+    const channel = supabase
+      .channel(`spatial_assignments_${projectId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'spatial_assignments',
+          filter: `project_id=eq.${projectId}`
+        },
+        (payload) => {
+          fetchAssignmentsRef.current(projectId);
+          if (payload.eventType === 'INSERT') {
+            toast.success(`Neue Zuweisung: ${payload.new.name}`);
+          } else if (payload.eventType === 'UPDATE') {
+            toast.success(`Zuweisung aktualisiert: ${payload.new.name}`);
+          } else if (payload.eventType === 'DELETE') {
+            toast.info('Zuweisung entfernt');
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [project.id]); // Only re-run when project changes
 
   const handleCreate = useCallback((e: any) => {
     setPendingLayer(e.layer);
@@ -76,10 +151,8 @@ export default function MapView({ project }: Props) {
   };
 
   const handleSubmit = async (data: any) => {
-    // 1. Convert Leaflet layer to GeoJSON
     const geometry = pendingLayer.toGeoJSON().geometry;
 
-    // 2. Perform Collision Check via RPC
     const { data: collisions, error: collError } = await supabase.rpc('check_collision', {
       p_project_id: project.id,
       p_geom: geometry,
@@ -99,7 +172,6 @@ export default function MapView({ project }: Props) {
       };
     }
 
-    // 3. Save to database
     const { error: saveError } = await addAssignment({
       project_id: project.id,
       name: data.name,
@@ -108,14 +180,13 @@ export default function MapView({ project }: Props) {
       start_date: data.start_date,
       end_date: data.end_date,
       notes: data.notes,
-      color: '#005db5' // Default color
+      color: '#3b82f6'
     });
 
     if (saveError) {
       return { success: false, message: 'Fehler beim Speichern: ' + saveError.message };
     }
 
-    // Success: Cleanup
     pendingLayer.remove();
     setPendingLayer(null);
     setShowForm(false);
@@ -124,6 +195,7 @@ export default function MapView({ project }: Props) {
 
   return (
     <div className="absolute inset-0 bg-[var(--color-surface-dim)] z-0">
+      <Toaster position="top-right" />
       <MapContainer 
         center={[project.map_center_lat, project.map_center_lng]} 
         zoom={project.map_zoom} 
@@ -135,12 +207,16 @@ export default function MapView({ project }: Props) {
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
         
-        {/* Render existing assignments */}
-        {assignments.map(a => (
+        {/* Render existing assignments filtered by timeline */}
+        {assignments.filter(a => {
+          const start = new Date(a.start_date);
+          const end = new Date(a.end_date);
+          return currentDate >= start && currentDate <= end;
+        }).map(a => (
           <GeoJSON 
             key={a.id} 
             data={a.geometry} 
-            style={{ color: a.color || 'var(--color-primary)', fillOpacity: 0.3 }}
+            style={{ color: a.color || '#3b82f6', fillOpacity: 0.3 }}
           >
             <L.Popup>
               <div className="p-2 min-w-[150px]">
@@ -157,7 +233,7 @@ export default function MapView({ project }: Props) {
         ))}
 
         <MapUpdater center={[project.map_center_lat, project.map_center_lng]} zoom={project.map_zoom} />
-        <GeomanControls onCreate={handleCreate} />
+        <GeomanControls onCreate={handleCreate} project={project} currentDate={currentDate} />
       </MapContainer>
 
       {showForm && pendingLayer && (
@@ -167,8 +243,8 @@ export default function MapView({ project }: Props) {
           initialGeometry={pendingLayer.toGeoJSON().geometry} 
         />
       )}
+
+      <Timeline />
     </div>
   );
 }
-
-
