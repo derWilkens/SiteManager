@@ -1,0 +1,174 @@
+import React, { useEffect, useState, useCallback } from 'react';
+import type { Project } from '../store/useProjectStore';
+import { useAssignmentStore, type SpatialAssignment } from '../store/useAssignmentStore';
+import { MapContainer, TileLayer, useMap, GeoJSON } from 'react-leaflet';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import '@geoman-io/leaflet-geoman-free';
+import '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css';
+import AssignmentForm from './AssignmentForm';
+import { supabase } from '../lib/supabase';
+
+interface Props {
+  project: Project;
+}
+
+const MapUpdater = ({ center, zoom }: { center: [number, number], zoom: number }) => {
+  const map = useMap();
+  useEffect(() => {
+    map.setView(center, zoom);
+  }, [center, zoom, map]);
+  return null;
+};
+
+const GeomanControls = ({ onCreate }: { onCreate: (e: any) => void }) => {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!map) return;
+    map.pm.addControls({
+      position: 'topleft',
+      drawMarker: false,
+      drawCircleMarker: false,
+      drawPolyline: false,
+      drawRectangle: true,
+      drawPolygon: true,
+      drawCircle: false,
+      editMode: true,
+      dragMode: true,
+      removalMode: true,
+    });
+
+    map.pm.setGlobalOptions({ 
+      pathOptions: { color: 'var(--color-primary)', fillColor: 'var(--color-primary)', fillOpacity: 0.2 }
+    });
+
+    map.on('pm:create', onCreate);
+    return () => {
+      map.pm.removeControls();
+      map.off('pm:create', onCreate);
+    };
+  }, [map, onCreate]);
+
+  return null;
+};
+
+export default function MapView({ project }: Props) {
+  const { assignments, fetchAssignments, addAssignment } = useAssignmentStore();
+  const [pendingLayer, setPendingLayer] = useState<any>(null);
+  const [showForm, setShowForm] = useState(false);
+
+  useEffect(() => {
+    fetchAssignments(project.id);
+  }, [project.id, fetchAssignments]);
+
+  const handleCreate = useCallback((e: any) => {
+    setPendingLayer(e.layer);
+    setShowForm(true);
+  }, []);
+
+  const handleCancel = () => {
+    if (pendingLayer) {
+      pendingLayer.remove();
+    }
+    setPendingLayer(null);
+    setShowForm(false);
+  };
+
+  const handleSubmit = async (data: any) => {
+    // 1. Convert Leaflet layer to GeoJSON
+    const geometry = pendingLayer.toGeoJSON().geometry;
+
+    // 2. Perform Collision Check via RPC
+    const { data: collisions, error: collError } = await supabase.rpc('check_collision', {
+      p_project_id: project.id,
+      p_geom: geometry,
+      p_start: data.start_date,
+      p_end: data.end_date
+    });
+
+    if (collError) {
+      return { success: false, message: 'Kollisionsprüfung fehlgeschlagen: ' + collError.message };
+    }
+
+    if (collisions && collisions.length > 0) {
+      const names = collisions.map((c: any) => c.name).join(', ');
+      return { 
+        success: false, 
+        message: `Kollision erkannt mit: ${names}. Bitte Zeitraum oder Fläche anpassen.` 
+      };
+    }
+
+    // 3. Save to database
+    const { error: saveError } = await addAssignment({
+      project_id: project.id,
+      name: data.name,
+      responsible: data.responsible,
+      geometry: geometry,
+      start_date: data.start_date,
+      end_date: data.end_date,
+      notes: data.notes,
+      color: '#005db5' // Default color
+    });
+
+    if (saveError) {
+      return { success: false, message: 'Fehler beim Speichern: ' + saveError.message };
+    }
+
+    // Success: Cleanup
+    pendingLayer.remove();
+    setPendingLayer(null);
+    setShowForm(false);
+    return { success: true };
+  };
+
+  return (
+    <div className="absolute inset-0 bg-[var(--color-surface-dim)] z-0">
+      <MapContainer 
+        center={[project.map_center_lat, project.map_center_lng]} 
+        zoom={project.map_zoom} 
+        className="w-full h-full"
+        zoomControl={false}
+      >
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        />
+        
+        {/* Render existing assignments */}
+        {assignments.map(a => (
+          <GeoJSON 
+            key={a.id} 
+            data={a.geometry} 
+            style={{ color: a.color || 'var(--color-primary)', fillOpacity: 0.3 }}
+          >
+            <L.Popup>
+              <div className="p-2 min-w-[150px]">
+                <h4 className="font-bold border-b mb-2 pb-1">{a.name}</h4>
+                <div className="text-xs space-y-1">
+                  <p><strong>Firma:</strong> {a.responsible}</p>
+                  <p><strong>Von:</strong> {new Date(a.start_date).toLocaleDateString()}</p>
+                  <p><strong>Bis:</strong> {new Date(a.end_date).toLocaleDateString()}</p>
+                  {a.notes && <p className="italic mt-2">"{a.notes}"</p>}
+                </div>
+              </div>
+            </L.Popup>
+          </GeoJSON>
+        ))}
+
+        <MapUpdater center={[project.map_center_lat, project.map_center_lng]} zoom={project.map_zoom} />
+        <GeomanControls onCreate={handleCreate} />
+      </MapContainer>
+
+      {showForm && pendingLayer && (
+        <AssignmentForm 
+          onSubmit={handleSubmit} 
+          onCancel={handleCancel} 
+          initialGeometry={pendingLayer.toGeoJSON().geometry} 
+        />
+      )}
+    </div>
+  );
+}
+
+

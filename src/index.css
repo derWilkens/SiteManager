@@ -1,0 +1,54 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --color-background: #f8f9fb;
+  
+  --color-primary: #005db5;
+  --color-primary-dim: #0052a0;
+  --color-primary-container: #d6e3ff;
+  --color-on-primary: #f6f7ff;
+  --color-on-primary-container: #00519e;
+
+  --color-secondary: #4f616e;
+  --color-secondary-dim: #435561;
+  --color-secondary-container: #d2e5f4;
+  --color-on-secondary: #f4f9ff;
+  --color-on-secondary-container: #425460;
+
+  --color-error: #9f403d;
+  --color-error-dim: #4e0309;
+  --color-error-container: #fe8983;
+  --color-on-error: #fff7f6;
+  --color-on-error-container: #752121;
+
+  --color-surface: #f8f9fb;
+  --color-surface-dim: #cfdce3;
+  --color-surface-container: #e8eff3;
+  --color-surface-container-low: #f0f4f7;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-high: #e1e9ee;
+  --color-surface-container-highest: #d9e4ea;
+
+  --color-on-surface: #2a3439;
+  --color-on-surface-variant: #566166;
+  
+  --color-outline: #717c82;
+  --color-outline-variant: #a9b4b9;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-background);
+    color: var(--color-on-surface);
+    font-family: 'Inter', sans-serif;
+  }
+}
+
+/* Glassmorphism utility */
+@layer utilities {
+  .glass-panel {
+    background-color: rgba(225, 233, 238, 0.6); /* surface-container-high with opacity */
+    backdrop-filter: blur(12px);
+  }
+}
