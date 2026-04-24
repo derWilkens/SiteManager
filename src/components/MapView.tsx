@@ -15,6 +15,14 @@ interface Props {
   project: Project;
 }
 
+function debounce(fn: Function, ms: number) {
+  let timeoutId: ReturnType<typeof setTimeout>;
+  return function (this: any, ...args: any[]) {
+    clearTimeout(timeoutId);
+    timeoutId = setTimeout(() => fn.apply(this, args), ms);
+  };
+}
+
 const MapUpdater = ({ center, zoom }: { center: [number, number], zoom: number }) => {
   const map = useMap();
   useEffect(() => {
@@ -23,7 +31,7 @@ const MapUpdater = ({ center, zoom }: { center: [number, number], zoom: number }
   return null;
 };
 
-const GeomanControls = ({ onCreate }: { onCreate: (e: any) => void }) => {
+const GeomanControls = ({ onCreate, project, currentDate }: { onCreate: (e: any) => void, project: Project, currentDate: Date }) => {
   const map = useMap();
 
   useEffect(() => {
@@ -42,15 +50,45 @@ const GeomanControls = ({ onCreate }: { onCreate: (e: any) => void }) => {
     });
 
     map.pm.setGlobalOptions({ 
-      pathOptions: { color: 'var(--color-primary)', fillColor: 'var(--color-primary)', fillOpacity: 0.2 }
+      pathOptions: { color: '#3b82f6', fillColor: '#3b82f6', fillOpacity: 0.2 }
+    });
+
+    const checkCollision = async (layer: any) => {
+      try {
+        const geometry = layer.toGeoJSON().geometry;
+        const { data: collisions } = await supabase.rpc('check_collision', {
+          p_project_id: project.id,
+          p_geom: geometry,
+          p_start: currentDate.toISOString(),
+          p_end: new Date(currentDate.getTime() + 1000 * 60 * 60 * 24).toISOString()
+        });
+
+        if (collisions && collisions.length > 0) {
+          layer.setStyle({ color: '#ef4444', fillColor: '#ef4444' });
+        } else {
+          layer.setStyle({ color: '#3b82f6', fillColor: '#3b82f6' });
+        }
+      } catch (err) {
+        console.error('Collision check error:', err);
+      }
+    };
+
+    const debouncedCheck = debounce(checkCollision, 300);
+
+    map.on('pm:drawstart', (e: any) => {
+      const { workingLayer } = e;
+      workingLayer.on('pm:vertexadded pm:vertexremoved pm:markerdrag', () => {
+        debouncedCheck(workingLayer);
+      });
     });
 
     map.on('pm:create', onCreate);
     return () => {
       map.pm.removeControls();
+      map.off('pm:drawstart');
       map.off('pm:create', onCreate);
     };
-  }, [map, onCreate]);
+  }, [map, onCreate, project, currentDate]);
 
   return null;
 };
@@ -79,10 +117,8 @@ export default function MapView({ project }: Props) {
   };
 
   const handleSubmit = async (data: any) => {
-    // 1. Convert Leaflet layer to GeoJSON
     const geometry = pendingLayer.toGeoJSON().geometry;
 
-    // 2. Perform Collision Check via RPC
     const { data: collisions, error: collError } = await supabase.rpc('check_collision', {
       p_project_id: project.id,
       p_geom: geometry,
@@ -102,7 +138,6 @@ export default function MapView({ project }: Props) {
       };
     }
 
-    // 3. Save to database
     const { error: saveError } = await addAssignment({
       project_id: project.id,
       name: data.name,
@@ -111,14 +146,13 @@ export default function MapView({ project }: Props) {
       start_date: data.start_date,
       end_date: data.end_date,
       notes: data.notes,
-      color: '#005db5' // Default color
+      color: '#3b82f6'
     });
 
     if (saveError) {
       return { success: false, message: 'Fehler beim Speichern: ' + saveError.message };
     }
 
-    // Success: Cleanup
     pendingLayer.remove();
     setPendingLayer(null);
     setShowForm(false);
@@ -147,7 +181,7 @@ export default function MapView({ project }: Props) {
           <GeoJSON 
             key={a.id} 
             data={a.geometry} 
-            style={{ color: a.color || 'var(--color-primary)', fillOpacity: 0.3 }}
+            style={{ color: a.color || '#3b82f6', fillOpacity: 0.3 }}
           >
             <L.Popup>
               <div className="p-2 min-w-[150px]">
@@ -164,7 +198,7 @@ export default function MapView({ project }: Props) {
         ))}
 
         <MapUpdater center={[project.map_center_lat, project.map_center_lng]} zoom={project.map_zoom} />
-        <GeomanControls onCreate={handleCreate} />
+        <GeomanControls onCreate={handleCreate} project={project} currentDate={currentDate} />
       </MapContainer>
 
       {showForm && pendingLayer && (
