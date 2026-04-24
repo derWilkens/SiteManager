@@ -100,22 +100,27 @@ export default function MapView({ project }: Props) {
   const [pendingLayer, setPendingLayer] = useState<any>(null);
   const [showForm, setShowForm] = useState(false);
 
-  useEffect(() => {
-    fetchAssignments(project.id);
+  // Stable reference to fetchAssignments - avoids re-render loop
+  const fetchAssignmentsRef = React.useRef(fetchAssignments);
+  fetchAssignmentsRef.current = fetchAssignments;
 
-    // Setup Realtime subscription
+  useEffect(() => {
+    const projectId = project.id;
+    fetchAssignmentsRef.current(projectId);
+
+    // Setup Realtime subscription - only depends on project.id
     const channel = supabase
-      .channel('spatial_assignments_changes')
+      .channel(`spatial_assignments_${projectId}`)
       .on(
         'postgres_changes',
         {
           event: '*',
           schema: 'public',
           table: 'spatial_assignments',
-          filter: `project_id=eq.${project.id}`
+          filter: `project_id=eq.${projectId}`
         },
         (payload) => {
-          fetchAssignments(project.id);
+          fetchAssignmentsRef.current(projectId);
           if (payload.eventType === 'INSERT') {
             toast.success(`Neue Zuweisung: ${payload.new.name}`);
           } else if (payload.eventType === 'UPDATE') {
@@ -130,7 +135,7 @@ export default function MapView({ project }: Props) {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [project.id, fetchAssignments]);
+  }, [project.id]); // Only re-run when project changes
 
   const handleCreate = useCallback((e: any) => {
     setPendingLayer(e.layer);
