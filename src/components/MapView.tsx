@@ -10,6 +10,7 @@ import AssignmentForm from './AssignmentForm';
 import { supabase } from '../lib/supabase';
 import Timeline from './Timeline';
 import { useTimelineStore } from '../store/useTimelineStore';
+import toast, { Toaster } from 'react-hot-toast';
 
 interface Props {
   project: Project;
@@ -101,6 +102,34 @@ export default function MapView({ project }: Props) {
 
   useEffect(() => {
     fetchAssignments(project.id);
+
+    // Setup Realtime subscription
+    const channel = supabase
+      .channel('spatial_assignments_changes')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'spatial_assignments',
+          filter: `project_id=eq.${project.id}`
+        },
+        (payload) => {
+          fetchAssignments(project.id);
+          if (payload.eventType === 'INSERT') {
+            toast.success(`Neue Zuweisung: ${payload.new.name}`);
+          } else if (payload.eventType === 'UPDATE') {
+            toast.success(`Zuweisung aktualisiert: ${payload.new.name}`);
+          } else if (payload.eventType === 'DELETE') {
+            toast.info('Zuweisung entfernt');
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [project.id, fetchAssignments]);
 
   const handleCreate = useCallback((e: any) => {
@@ -161,6 +190,7 @@ export default function MapView({ project }: Props) {
 
   return (
     <div className="absolute inset-0 bg-[var(--color-surface-dim)] z-0">
+      <Toaster position="top-right" />
       <MapContainer 
         center={[project.map_center_lat, project.map_center_lng]} 
         zoom={project.map_zoom} 
