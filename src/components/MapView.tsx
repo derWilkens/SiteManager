@@ -8,6 +8,8 @@ import '@geoman-io/leaflet-geoman-free';
 import '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css';
 import AssignmentForm from './AssignmentForm';
 import { supabase } from '../lib/supabase';
+import Timeline from './Timeline';
+import { useTimelineStore } from '../store/useTimelineStore';
 
 interface Props {
   project: Project;
@@ -55,6 +57,7 @@ const GeomanControls = ({ onCreate }: { onCreate: (e: any) => void }) => {
 
 export default function MapView({ project }: Props) {
   const { assignments, fetchAssignments, addAssignment } = useAssignmentStore();
+  const { currentDate } = useTimelineStore();
   const [pendingLayer, setPendingLayer] = useState<any>(null);
   const [showForm, setShowForm] = useState(false);
 
@@ -135,8 +138,12 @@ export default function MapView({ project }: Props) {
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
         
-        {/* Render existing assignments */}
-        {assignments.map(a => (
+        {/* Render existing assignments filtered by timeline */}
+        {assignments.filter(a => {
+          const start = new Date(a.start_date);
+          const end = new Date(a.end_date);
+          return currentDate >= start && currentDate <= end;
+        }).map(a => (
           <GeoJSON 
             key={a.id} 
             data={a.geometry} 
@@ -167,8 +174,8 @@ export default function MapView({ project }: Props) {
           initialGeometry={pendingLayer.toGeoJSON().geometry} 
         />
       )}
+
+      <Timeline />
     </div>
   );
 }
-
-
