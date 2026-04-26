@@ -1,0 +1,44 @@
+<h2>Proposed Approaches: Map & Timeline Layout</h2>
+<p class="subtitle">How should the map and the visual timeline coexist?</p>
+
+<div class="cards">
+  <div class="card" data-choice="bottom-floating" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mockup">
+        <div class="mockup-header">Bottom Floating Timeline (Recommended)</div>
+        <div class="mockup-body" style="height: 150px; position: relative;">
+          <div class="placeholder" style="height: 100%;">Map View (Full Width)</div>
+          <div style="position: absolute; bottom: 10px; left: 10px; right: 10px; height: 40px; background: rgba(0,0,0,0.7); border-radius: 8px; color: white; display: flex; align-items: center; justify-content: center;">
+             📅 Timeline / Gantt Bar
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>Floating Bottom Bar</h3>
+      <p>Maximizes the map area. The timeline stays at the bottom and can be expanded or collapsed.</p>
+      <div class="pros-cons">
+        <div class="pros"><ul><li>Sleek & Modern</li><li>More map space</li></ul></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" data-choice="side-by-side" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mockup">
+        <div class="mockup-header">Side-by-Side View</div>
+        <div class="mockup-body" style="height: 150px; display: flex;">
+          <div class="placeholder" style="flex: 2; border-right: 1px solid #ccc;">Map</div>
+          <div class="placeholder" style="flex: 1;">Timeline</div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>Split Panel</h3>
+      <p>Fixed vertical panels. Good for complex sites where you need to see a lot of temporal data at once.</p>
+      <div class="pros-cons">
+        <div class="pros"><ul><li>Clearer hierarchy</li><li>Easier to use on Desktop</li></ul></div>
+      </div>
+    </div>
+  </div>
+</div>

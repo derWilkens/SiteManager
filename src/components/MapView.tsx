@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import type { Project } from '../store/useProjectStore';
 import { useAssignmentStore, type SpatialAssignment } from '../store/useAssignmentStore';
-import { MapContainer, TileLayer, useMap, GeoJSON } from 'react-leaflet';
+import { MapContainer, TileLayer, useMap, GeoJSON, Popup, ZoomControl, ScaleControl } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import '@geoman-io/leaflet-geoman-free';
@@ -11,6 +11,7 @@ import { supabase } from '../lib/supabase';
 import Timeline from './Timeline';
 import { useTimelineStore } from '../store/useTimelineStore';
 import toast, { Toaster } from 'react-hot-toast';
+import { formatQuarterFromDate } from '../utils/date';
 
 interface Props {
   project: Project;
@@ -24,12 +25,62 @@ function debounce(fn: Function, ms: number) {
   };
 }
 
-const MapUpdater = ({ center, zoom }: { center: [number, number], zoom: number }) => {
+const MapUpdater = ({ project }: { project: Project }) => {
   const map = useMap();
+  const lastProjectIdRef = React.useRef<string | null>(null);
+
   useEffect(() => {
-    map.setView(center, zoom);
-  }, [center, zoom, map]);
+    if (project.id !== lastProjectIdRef.current) {
+      map.setView([project.map_center_lat, project.map_center_lng], project.map_zoom);
+      lastProjectIdRef.current = project.id;
+    }
+  }, [project.id, project.map_center_lat, project.map_center_lng, project.map_zoom, map]);
+  
   return null;
+};
+
+const FitAllControl = ({ assignments }: { assignments: SpatialAssignment[] }) => {
+  const map = useMap();
+
+  const fitAll = () => {
+    if (assignments.length === 0) return;
+    const geoJsonData: any = {
+      type: "FeatureCollection",
+      features: assignments.filter(a => a.geometry).map(a => ({
+        type: "Feature",
+        geometry: a.geometry,
+        properties: {}
+      }))
+    };
+    const geoJsonLayer = L.geoJSON(geoJsonData);
+    const bounds = geoJsonLayer.getBounds();
+    if (bounds.isValid()) {
+      map.fitBounds(bounds, {
+        paddingTopLeft: [50, 50],
+        paddingBottomRight: [50, 150] // Extra padding for timeline
+      });
+    }
+  };
+
+  return (
+    <div className="absolute top-[130px] right-[10px] z-[1000] leaflet-bar">
+      <a 
+        href="#"
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); fitAll(); }}
+        onDoubleClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+        onMouseUp={(e) => e.stopPropagation()}
+        onWheel={(e) => e.stopPropagation()}
+        className="flex items-center justify-center bg-white hover:bg-gray-100 text-slate-700 w-[34px] h-[34px] border-black/20"
+        title="Alle einpassen (Fit All)"
+        style={{ display: 'flex', textDecoration: 'none' }}
+      >
+        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+        </svg>
+      </a>
+    </div>
+  );
 };
 
 const GeomanControls = ({ onCreate, project, currentDate }: { onCreate: (e: any) => void, project: Project, currentDate: Date }) => {
@@ -45,6 +96,7 @@ const GeomanControls = ({ onCreate, project, currentDate }: { onCreate: (e: any)
       drawRectangle: true,
       drawPolygon: true,
       drawCircle: false,
+      drawText: false,
       editMode: true,
       dragMode: true,
       removalMode: true,
@@ -96,7 +148,7 @@ const GeomanControls = ({ onCreate, project, currentDate }: { onCreate: (e: any)
 
 export default function MapView({ project }: Props) {
   const { assignments, fetchAssignments, addAssignment } = useAssignmentStore();
-  const { currentDate } = useTimelineStore();
+  const { currentDate, showAll } = useTimelineStore();
   const [pendingLayer, setPendingLayer] = useState<any>(null);
   const [showForm, setShowForm] = useState(false);
 
@@ -156,8 +208,8 @@ export default function MapView({ project }: Props) {
     const { data: collisions, error: collError } = await supabase.rpc('check_collision', {
       p_project_id: project.id,
       p_geom: geometry,
-      p_start: data.start_date,
-      p_end: data.end_date
+      p_start: data.start_time,
+      p_end: data.end_time
     });
 
     if (collError) {
@@ -165,22 +217,22 @@ export default function MapView({ project }: Props) {
     }
 
     if (collisions && collisions.length > 0) {
-      const names = collisions.map((c: any) => c.name).join(', ');
+      const labels = collisions.map((c: any) => c.label).join(', ');
       return { 
         success: false, 
-        message: `Kollision erkannt mit: ${names}. Bitte Zeitraum oder Fläche anpassen.` 
+        message: `Kollision erkannt mit: ${labels}. Bitte Zeitraum oder Fläche anpassen.` 
       };
     }
 
     const { error: saveError } = await addAssignment({
       project_id: project.id,
-      name: data.name,
-      responsible: data.responsible,
+      label: data.label,
+      type: data.type || 'zone',
       geometry: geometry,
-      start_date: data.start_date,
-      end_date: data.end_date,
-      notes: data.notes,
-      color: '#3b82f6'
+      start_time: data.start_time,
+      end_time: data.end_time,
+      status: 'active',
+      user_id: data.user_id || null
     });
 
     if (saveError) {
@@ -199,40 +251,49 @@ export default function MapView({ project }: Props) {
       <MapContainer 
         center={[project.map_center_lat, project.map_center_lng]} 
         zoom={project.map_zoom} 
+        maxZoom={24}
         className="w-full h-full"
         zoomControl={false}
       >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          maxNativeZoom={19}
+          maxZoom={24}
         />
         
-        {/* Render existing assignments filtered by timeline */}
+        <ScaleControl position="topright" imperial={false} />
+        <ZoomControl position="topright" />
+        <FitAllControl assignments={assignments} />
+        
+        {/* Render assignments, filtered by timeline unless showAll is active */}
         {assignments.filter(a => {
-          const start = new Date(a.start_date);
-          const end = new Date(a.end_date);
-          return currentDate >= start && currentDate <= end;
+          if (!a.geometry) return false;
+          if (showAll) return true;
+          const start = new Date(a.start_time); start.setHours(0, 0, 0, 0);
+          const end = new Date(a.end_time); end.setHours(23, 59, 59, 999);
+          const cur = new Date(currentDate); cur.setHours(0, 0, 0, 0);
+          return cur >= start && cur <= end;
         }).map(a => (
           <GeoJSON 
             key={a.id} 
             data={a.geometry} 
-            style={{ color: a.color || '#3b82f6', fillOpacity: 0.3 }}
+            style={{ color: '#3b82f6', fillOpacity: 0.3 }}
           >
-            <L.Popup>
+            <Popup>
               <div className="p-2 min-w-[150px]">
-                <h4 className="font-bold border-b mb-2 pb-1">{a.name}</h4>
+                <h4 className="font-bold border-b mb-2 pb-1">{a.label}</h4>
                 <div className="text-xs space-y-1">
-                  <p><strong>Firma:</strong> {a.responsible}</p>
-                  <p><strong>Von:</strong> {new Date(a.start_date).toLocaleDateString()}</p>
-                  <p><strong>Bis:</strong> {new Date(a.end_date).toLocaleDateString()}</p>
-                  {a.notes && <p className="italic mt-2">"{a.notes}"</p>}
+                  <p><strong>Status:</strong> {a.status}</p>
+                  <p><strong>Von:</strong> {formatQuarterFromDate(a.start_time)}</p>
+                  <p><strong>Bis:</strong> {formatQuarterFromDate(a.end_time)}</p>
                 </div>
               </div>
-            </L.Popup>
+            </Popup>
           </GeoJSON>
         ))}
 
-        <MapUpdater center={[project.map_center_lat, project.map_center_lng]} zoom={project.map_zoom} />
+        <MapUpdater project={project} />
         <GeomanControls onCreate={handleCreate} project={project} currentDate={currentDate} />
       </MapContainer>
 
@@ -244,7 +305,7 @@ export default function MapView({ project }: Props) {
         />
       )}
 
-      <Timeline />
+      <Timeline assignments={assignments} />
     </div>
   );
 }

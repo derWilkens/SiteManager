@@ -1,0 +1,33 @@
+<h2>Map Layers & Context</h2>
+<p class="subtitle">What kind of visual context is most important for the site manager?</p>
+
+<div class="options" data-multiselect>
+  <div class="option" data-choice="satellite" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>Satellite Imagery</h3>
+      <p>High-resolution satellite view (e.g., Esri World Imagery) to see physical site progress.</p>
+    </div>
+  </div>
+  <div class="option" data-choice="overlays" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>Project Overlays</h3>
+      <p>Ability to upload and toggle GeoJSON/DXF overlays of building footprints or utility lines.</p>
+    </div>
+  </div>
+  <div class="option" data-choice="status-colors" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>Status Heatmap</h3>
+      <p>Color-coded polygons based on status (Approved, Requested, Conflicting) or priority.</p>
+    </div>
+  </div>
+  <div class="option" data-choice="simple" onclick="toggleSelect(this)">
+    <div class="letter">D</div>
+    <div class="content">
+      <h3>Keep it Minimal</h3>
+      <p>Stick to OpenStreetMap as the sole base layer to keep the UI clean and fast.</p>
+    </div>
+  </div>
+</div>

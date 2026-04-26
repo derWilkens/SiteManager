@@ -1,0 +1,22 @@
+<h2>Design: Map Integration (Section 2/3)</h2>
+<p class="subtitle">Real-time Collision Logic & Interaction</p>
+
+<div class="section">
+  <h3>Collision Workflow</h3>
+  <ol>
+    <li><b>Trigger:</b> As the user draws or modifies a polygon, we listen for <code>draw:drawvertex</code> and <code>draw:edited</code> events.</li>
+    <li><b>API Call:</b> Call the Supabase RPC function <code>check_collision(geom, start, end)</code>.</li>
+    <li><b>Optimization:</b> Debounce the RPC calls (e.g., 300ms) to prevent overloading the database while dragging.</li>
+    <li><b>UI Response:</b> If <code>check_collision</code> returns true, the polygon stroke turns <span style="color: #ef4444; font-weight: bold;">RED</span> and a "Collision Detected" badge appears.</li>
+  </ol>
+</div>
+
+<div class="section">
+  <h3>Drawing Toolbar</h3>
+  <ul>
+    <li><b>Pre-select Time:</b> The user must select the time range on the timeline <i>before</i> drawing to enable the collision check.</li>
+    <li><b>Snap to Edges:</b> (Optional) Implement vertex snapping to existing polygons to avoid small gaps between assignments.</li>
+  </ul>
+</div>
+
+<p>How do you feel about the real-time collision workflow?</p>

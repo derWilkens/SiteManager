@@ -1,0 +1,26 @@
+<h2>Design: Map Integration (Section 1/3)</h2>
+<p class="subtitle">Architecture & Core Layout</p>
+
+<div class="section">
+  <h3>Component Structure</h3>
+  <ul>
+    <li><b>MapView.tsx:</b> The main container component. It initializes the Leaflet map and handles the drawing lifecycle.</li>
+    <li><b>Timeline.tsx:</b> A floating bottom-fixed component using a library like <code>vis-timeline</code> or a custom SVG-based slider to navigate through time.</li>
+    <li><b>State:</b> We'll use a global store (e.g., Zustand or React Context) to share the <code>activeTimeWindow</code> between the map and other UI elements.</li>
+  </ul>
+</div>
+
+<div class="section">
+  <h3>Visual Feedback</h3>
+  <ul>
+    <li>Base Layer: OpenStreetMap.</li>
+    <li>Draw Tool: <code>Leaflet.draw</code> with customized toolbar for "Area" and "Building" types.</li>
+    <li>Colors: 
+      <span style="color: #3b82f6;">●</span> Blue (Requested), 
+      <span style="color: #22c55e;">●</span> Green (Approved), 
+      <span style="color: #ef4444;">●</span> Red (Conflict).
+    </li>
+  </ul>
+</div>
+
+<p>Does this architecture and layout approach look right to you?</p>

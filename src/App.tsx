@@ -2,12 +2,16 @@ import { useEffect } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { supabase } from './lib/supabase';
 import { useAuthStore } from './store/useAuthStore';
+import { useProjectStore } from './store/useProjectStore';
+import { useUIStore } from './store/useUIStore';
 import Auth from './components/Auth';
 import Dashboard from './components/Dashboard';
-import { LogOut } from 'lucide-react';
+import { LogOut, FolderOpen } from 'lucide-react';
 
 function App() {
   const { user, initialized } = useAuthStore();
+  const { currentProject } = useProjectStore();
+  const { toggleSidebar } = useUIStore();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -69,8 +73,20 @@ function App() {
         </div>
         
         {user && (
-          <div className="flex items-center gap-4">
-            <span className="text-sm text-[var(--color-on-surface-variant)] font-medium">
+          <div className="flex items-center gap-3">
+            {/* Project toggle in header */}
+            <button
+              onClick={toggleSidebar}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium border border-[var(--color-outline-variant)]/60 text-[var(--color-on-surface-variant)] hover:bg-[var(--color-surface-container)] transition-colors"
+              title="Projektauswahl"
+            >
+              <FolderOpen className="w-4 h-4" />
+              <span className="max-w-[160px] truncate">
+                {currentProject?.name ?? 'Projekt wählen'}
+              </span>
+            </button>
+
+            <span className="text-sm text-[var(--color-on-surface-variant)] font-medium hidden sm:block">
               {user.email}
             </span>
             <button 

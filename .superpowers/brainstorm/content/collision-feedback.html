@@ -1,0 +1,26 @@
+<h2>Map Integration: Collision Feedback</h2>
+<p class="subtitle">How should the system handle overlap detection during the drawing process?</p>
+
+<div class="options">
+  <div class="option" data-choice="realtime" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>Real-time Feedback</h3>
+      <p>Show warnings or change polygon color <b>while drawing</b> if it overlaps with an existing approved area.</p>
+    </div>
+  </div>
+  <div class="option" data-choice="onsave" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>On-Save Validation</h3>
+      <p>Perform the check only <b>after the user finishes</b> drawing and clicks "Save". Show an error message if collisions exist.</p>
+    </div>
+  </div>
+  <div class="option" data-choice="hybrid" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>Hybrid Approach</h3>
+      <p>Allow drawing freely, but show a "Check Collision" button to trigger the PostGIS logic manually before saving.</p>
+    </div>
+  </div>
+</div>

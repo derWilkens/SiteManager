@@ -4,13 +4,13 @@ import { supabase } from '../lib/supabase';
 export interface SpatialAssignment {
   id: string;
   project_id: string;
-  name: string;
-  responsible: string;
+  label: string;
+  type?: string;
   geometry: any;
-  start_date: string;
-  end_date: string;
-  notes?: string;
-  color?: string;
+  start_time: string;
+  end_time: string;
+  status?: string;
+  user_id?: string;
 }
 
 interface AssignmentState {
@@ -28,25 +28,32 @@ export const useAssignmentStore = create<AssignmentState>((set) => ({
   fetchAssignments: async (projectId) => {
     set({ loading: true });
     const { data, error } = await supabase
-      .from('spatial_assignments')
-      .select('*')
-      .eq('project_id', projectId);
+      .rpc('get_project_assignments', { p_project_id: projectId });
     
     if (!error) {
       set({ assignments: data || [] });
+    } else {
+      // Fallback: fetch without geometry conversion if RPC not available
+      const { data: fallback } = await supabase
+        .from('spatial_assignments')
+        .select('id, project_id, label, type, start_time, end_time, status, user_id')
+        .eq('project_id', projectId);
+      if (fallback) set({ assignments: fallback });
     }
     set({ loading: false });
   },
 
   addAssignment: async (assignment) => {
+    const originalGeometry = assignment.geometry; // preserve GeoJSON before insert
     const { data, error } = await supabase
       .from('spatial_assignments')
       .insert(assignment)
-      .select()
+      .select('id, project_id, label, type, start_time, end_time, status, user_id')
       .single();
     
     if (!error && data) {
-      set((state) => ({ assignments: [...state.assignments, data] }));
+      // Use original GeoJSON geometry - DB returns WKB hex which Leaflet can't render
+      set((state) => ({ assignments: [...state.assignments, { ...data, geometry: originalGeometry }] }));
     }
     return { data, error };
   },
